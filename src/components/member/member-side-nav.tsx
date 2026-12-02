@@ -23,11 +23,12 @@ function BellRingFilled({ className }: { className?: string }) {
 
 export function MemberSideNav() {
   const pathname = usePathname()
-  // 通知 / 進出場 have no page yet: clicking one makes it the active item (only one item is active, as in Figma)
-  // until it's clicked again or the page changes.
-  const [pickedAt, setPickedAt] = useState<{ item: "notify" | "scan"; path: string } | null>(null)
-  const picked = pickedAt?.path === pathname ? pickedAt.item : null
-  const pick = (item: "notify" | "scan") => setPickedAt(picked === item ? null : { item, path: pathname })
+  // 通知 has no page yet: clicking it makes it the active item (only one item is active, as in Figma) until it's
+  // clicked again or the page changes.
+  const [notifyAt, setNotifyAt] = useState<string | null>(null)
+  const notify = notifyAt === pathname
+  const pick = () => setNotifyAt(notify ? null : pathname)
+  const scanActive = !notify && pathname === "/entry"
 
   return (
     // On desktop, sits 24px left of the centered 740px content card (150px nav + 24px gap), clamped to the viewport edge.
@@ -35,30 +36,26 @@ export function MemberSideNav() {
       {/* Active (picked): brand tint like the page links, and the bell swaps to Figma's filled one. */}
       <button
         type="button"
-        aria-pressed={picked === "notify"}
-        onClick={() => pick("notify")}
-        className={cn(itemClassName, picked === "notify" ? activeClassName : "hover:bg-neutral-100")}
+        aria-pressed={notify}
+        onClick={pick}
+        className={cn(itemClassName, notify ? activeClassName : "hover:bg-neutral-100")}
       >
-        {picked === "notify" ? (
-          <BellRingFilled className="size-5" />
-        ) : (
-          <BellRing size={20} strokeWidth={1.5} absoluteStrokeWidth />
-        )}
+        {notify ? <BellRingFilled className="size-5" /> : <BellRing size={20} strokeWidth={1.5} absoluteStrokeWidth />}
         通知
       </button>
-      {/* Replaces the floating 進出場條碼 button used on mobile. Figma has no filled scan-line, so only the tint changes. */}
-      <button
-        type="button"
+      {/* Replaces the floating 進出場條碼 button used on mobile: opens the 進出場條碼 page. Figma has no filled
+          scan-line, so only the tint changes. */}
+      <Link
+        href="/entry"
         aria-label="進出場條碼"
-        aria-pressed={picked === "scan"}
-        onClick={() => pick("scan")}
-        className={cn(itemClassName, picked === "scan" ? activeClassName : "hover:bg-neutral-100")}
+        aria-current={scanActive ? "page" : undefined}
+        className={cn(itemClassName, scanActive ? activeClassName : "hover:bg-neutral-100")}
       >
         <ScanLine size={20} strokeWidth={1.5} absoluteStrokeWidth />
         進出場
-      </button>
+      </Link>
       {memberNavItems.map(({ href, label, icon }) => {
-        const active = !picked && isNavItemActive(href, pathname)
+        const active = !notify && isNavItemActive(href, pathname)
         return (
           <Link
             key={href}

@@ -1,58 +1,86 @@
 "use client"
 
-import { useState } from "react"
-import { Check, Plus } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { Check, Plus, XIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { useMediaQuery } from "@/hooks/use-media-query"
 import { addCreditCard, isCardCvc, isCardExpiry, isCardNumber, useCreditCards } from "@/lib/credit-cards"
 
-/** 信用卡資訊: saved cards as radio rows (like 付款方式), then 新增信用卡, which adds and picks the new card. */
+/**
+ * 付款方式 → 信用卡: saved cards as small card tiles in a row that scrolls sideways (picked one with a black border and ✓), ending
+ * with a ＋ tile for 新增信用卡 (a bottom sheet; a centred dialog from md up), which adds and picks the new card.
+ */
 export function CreditCardField({ value, onChange }: { value: string | null; onChange(id: string): void }) {
   const cards = useCreditCards()
   const [adding, setAdding] = useState(false)
+  const row = useRef<HTMLDivElement>(null)
+
+  // Bring the picked card into view (e.g. one just added at the end of the row).
+  useEffect(() => {
+    if (!value) return
+    row.current
+      ?.querySelector(`[data-card="${value}"]`)
+      ?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" })
+  }, [value, cards])
 
   return (
-    <div className="flex flex-col gap-2">
-      <div role="radiogroup" aria-labelledby="plan-card-label" className="flex flex-col gap-2">
-        {cards.map((card) => {
-          const selected = card.id === value
-          return (
-            <button
-              key={card.id}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              onClick={() => onChange(card.id)}
-              className={cn(
-                "flex min-h-11 w-full items-center gap-3 rounded-[10px] border px-4 py-2.5 text-left text-sm",
-                selected ? "border-black" : "border-neutral-200"
-              )}
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  "flex size-4 shrink-0 items-center justify-center rounded-full border",
-                  selected ? "border-[5px] border-black" : "border-neutral-300"
-                )}
-              />
-              <span className="flex-1">
-                {card.brand} •••• {card.last4}
-              </span>
-              <span className="text-sm text-neutral-500">{card.expiry}</span>
-            </button>
-          )
-        })}
-      </div>
-      <button
-        type="button"
-        onClick={() => setAdding(true)}
-        className="flex h-11 items-center justify-center gap-1.5 rounded-[10px] border border-dashed border-neutral-300 text-sm text-black hover:bg-neutral-50"
+    <>
+      {/* Bleeds to the edges of the expanded 信用卡 box so the tiles slide under them. */}
+      <div
+        ref={row}
+        className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        <Plus aria-hidden className="size-4" strokeWidth={1.75} />
-        新增信用卡
-      </button>
+        <div role="radiogroup" aria-label="信用卡" className="flex gap-2">
+          {cards.map((card) => {
+            const selected = card.id === value
+            return (
+              <button
+                key={card.id}
+                data-card={card.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                aria-label={`${card.brand} 末四碼 ${card.last4}，有效期限 ${card.expiry}`}
+                onClick={() => onChange(card.id)}
+                className={cn(
+                  "flex h-20 w-32 shrink-0 snap-start flex-col justify-between rounded-[10px] border bg-white p-3 text-left text-black",
+                  selected ? "border-black" : "border-neutral-200"
+                )}
+              >
+                <span className="flex items-start justify-between gap-2">
+                  <span className="text-sm leading-5 font-medium">{card.brand}</span>
+                  {/* ✓ on the picked card; an empty circle on the others. */}
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "flex size-5 shrink-0 items-center justify-center rounded-full",
+                      selected ? "bg-black text-white" : "border border-neutral-300"
+                    )}
+                  >
+                    {selected && <Check className="size-3.5" strokeWidth={2.5} />}
+                  </span>
+                </span>
+                <span className="flex items-end justify-between text-xs leading-4">
+                  <span>•••• {card.last4}</span>
+                  <span className="text-neutral-500">{card.expiry}</span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+        <button
+          type="button"
+          aria-label="新增信用卡"
+          onClick={() => setAdding(true)}
+          className="flex h-20 w-20 shrink-0 snap-start items-center justify-center rounded-[10px] border border-dashed border-neutral-300 text-black hover:bg-neutral-50"
+        >
+          <Plus aria-hidden className="size-5" strokeWidth={1.75} />
+        </button>
+      </div>
       <AddCardDialog
         open={adding}
         onOpenChange={setAdding}
@@ -61,7 +89,7 @@ export function CreditCardField({ value, onChange }: { value: string | null; onC
           setAdding(false)
         }}
       />
-    </div>
+    </>
   )
 }
 
@@ -96,6 +124,7 @@ function AddCardDialog({
   const [draft, setDraft] = useState(EMPTY)
   const [errors, setErrors] = useState<Partial<Record<keyof Draft, string>>>({})
   const [save, setSave] = useState(true)
+  const isDesktop = useMediaQuery("(min-width: 768px)")
   // Each time it opens, start empty.
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
@@ -156,50 +185,66 @@ function AddCardDialog({
     </div>
   )
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-4 p-5 sm:max-w-[500px]">
-        <DialogHeader>
-          <DialogTitle className="text-base font-medium">新增信用卡</DialogTitle>
-        </DialogHeader>
-        <div className="flex flex-col gap-4">
-          {input("number", "卡號", {
-            inputMode: "numeric",
-            autoComplete: "cc-number",
-            placeholder: "0000 0000 0000 0000",
-          })}
-          <div className="grid grid-cols-2 gap-3">
-            {input("expiry", "有效期限", { inputMode: "numeric", autoComplete: "cc-exp", placeholder: "MM/YY" })}
-            {input("cvc", "安全碼", { inputMode: "numeric", autoComplete: "cc-csc", placeholder: "CVC" })}
-          </div>
-          <label className="flex cursor-pointer items-center gap-2 text-sm leading-5">
-            <input
-              type="checkbox"
-              checked={save}
-              onChange={(e) => setSave(e.target.checked)}
-              className="peer sr-only"
-            />
-            <span
-              aria-hidden
-              className={cn(
-                "flex size-4 shrink-0 items-center justify-center rounded border peer-focus-visible:ring-2 peer-focus-visible:ring-ring/50",
-                save ? "border-black bg-black text-white" : "border-neutral-300"
-              )}
-            >
-              {save && <Check className="size-3" strokeWidth={3} />}
-            </span>
-            儲存卡片下次結帳即可使用
-          </label>
+  const body = (Header: typeof SheetHeader, Title: typeof SheetTitle, Close: typeof SheetClose) => (
+    <>
+      <Header className="relative shrink-0 items-center px-12 pt-5 pb-4 text-center">
+        <Title className="text-lg leading-7 font-medium">新增信用卡</Title>
+        <Close aria-label="關閉" className="absolute top-5 right-4 text-neutral-950">
+          <XIcon className="size-6" strokeWidth={1.5} />
+        </Close>
+      </Header>
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-4">
+        {input("number", "卡號", {
+          inputMode: "numeric",
+          autoComplete: "cc-number",
+          placeholder: "0000 0000 0000 0000",
+        })}
+        <div className="grid grid-cols-2 gap-3">
+          {input("expiry", "有效期限", { inputMode: "numeric", autoComplete: "cc-exp", placeholder: "MM/YY" })}
+          {input("cvc", "安全碼", { inputMode: "numeric", autoComplete: "cc-csc", placeholder: "CVC" })}
         </div>
-        <DialogFooter className="m-0 flex-col gap-2 border-0 bg-white p-0 sm:flex-col">
-          <Button className="h-11 w-full rounded-[10px] text-sm" onClick={submit}>
-            新增
-          </Button>
-          <Button variant="outline" className="h-11 w-full rounded-[10px] text-sm" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-        </DialogFooter>
+        <label className="flex cursor-pointer items-center gap-2 text-sm leading-5">
+          <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} className="peer sr-only" />
+          <span
+            aria-hidden
+            className={cn(
+              "flex size-4 shrink-0 items-center justify-center rounded border peer-focus-visible:ring-2 peer-focus-visible:ring-ring/50",
+              save ? "border-black bg-black text-white" : "border-neutral-300"
+            )}
+          >
+            {save && <Check className="size-3" strokeWidth={3} />}
+          </span>
+          儲存卡片下次結帳即可使用
+        </label>
+      </div>
+      <div className="shrink-0 px-4 pt-2 pb-4">
+        <Button className="h-11 w-full rounded-[10px] text-sm" onClick={submit}>
+          新增
+        </Button>
+      </div>
+    </>
+  )
+
+  return isDesktop ? (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className="flex max-h-[85dvh] flex-col gap-0 p-0 sm:max-w-[500px]"
+      >
+        {body(DialogHeader, DialogTitle, DialogClose)}
       </DialogContent>
     </Dialog>
+  ) : (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="bottom"
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className="max-h-[90dvh] gap-0 rounded-t-[10px] pb-[env(safe-area-inset-bottom)]"
+      >
+        {body(SheetHeader, SheetTitle, SheetClose)}
+      </SheetContent>
+    </Sheet>
   )
 }

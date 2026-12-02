@@ -2,12 +2,15 @@
 // In memory only: a reload starts the plan page over.
 
 import type { InvoiceDraft } from "@/components/shop/invoice-form"
+import type { PayVia } from "@/lib/pay-via"
 
 export type PlanDraft = {
   paymentId: string | null
   date: string | null
   venues: string[]
   teacherId: string
+  /** 付款方式 on the 下一步 page (Apple Pay／LINE Pay／信用卡); cardId is the card when it's 信用卡. */
+  via?: PayVia | null
   cardId: string | null
   /** Missing when the 下一步 page was opened directly (reload, shared link). */
   invoice?: InvoiceDraft

@@ -6,6 +6,7 @@ import type { ClassAvailability, ClassCategory, GymClass, MyStatus } from "@/lib
 import { eachDay, fromKey, toKey } from "@/lib/booking/dates"
 import { teachers as TEACHERS } from "@/lib/member-teachers"
 import { courses as COURSES } from "@/lib/booking/courses"
+import { mockDelay } from "@/lib/mock-delay"
 
 const CATEGORIES: ClassCategory[] = [
   "瑜伽",
@@ -141,22 +142,26 @@ function update(classId: string, change: (c: GymClass) => GymClass) {
 }
 
 export const mockBookingApi: BookingApi = {
-  fetchClasses(from, to) {
+  // Reads wait MOCK_DELAY_MS like a network round trip, so the loading skeletons show.
+  async fetchClasses(from, to) {
+    await mockDelay()
     const classes = eachDay(fromKey(from), fromKey(to)).flatMap((d) => day(toKey(d)))
-    return Promise.resolve(classes.map((c) => ({ ...c })))
+    return classes.map((c) => ({ ...c }))
   },
-  fetchClass(classId) {
+  async fetchClass(classId) {
+    await mockDelay()
     const date = classId.slice(0, 10)
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return Promise.resolve(null)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
     const found = day(date).find((c) => c.id === classId)
-    return Promise.resolve(found ? { ...found } : null)
+    return found ? { ...found } : null
   },
-  fetchFilterOptions() {
-    return Promise.resolve({
+  async fetchFilterOptions() {
+    await mockDelay()
+    return {
       venues: [...VENUES],
       courses: COURSES.map((c) => ({ id: c.id, title: c.title })),
       teachers: [...TEACHERS],
-    })
+    }
   },
   book: (id) => update(id, (c) => ({ ...c, myStatus: "booked", bookedCount: c.bookedCount + 1 })),
   cancelBooking: (id) => update(id, (c) => ({ ...c, myStatus: "none", bookedCount: c.bookedCount - 1 })),

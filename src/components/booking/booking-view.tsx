@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useCalendarScroll } from "@/hooks/use-calendar-scroll"
 import { useHorizontalSwipe } from "@/hooks/use-horizontal-swipe"
 import { bookingApi } from "@/lib/booking/api"
+import { useRefreshTick } from "@/lib/refresh"
 import { cn } from "@/lib/utils"
 import {
   onOpenFiltersRequest,
@@ -84,7 +85,7 @@ function BookingScreen({ initialFilters }: { initialFilters?: Partial<ClassFilte
     courses: [],
     teachers: [],
   })
-  const [data, setData] = useState<{ span: string; classes: GymClass[] }>({ span: "", classes: [] })
+  const [data, setData] = useState<{ key: string; classes: GymClass[] }>({ key: "", classes: [] })
   /** Where to scroll once the next range has rendered. Opens on today, under the fully open month. */
   const pendingScroll = useRef<PendingScroll | null>({ type: "day", key: todayKey, expanded: true })
   /** Opened already filtered: the first load lands on the first matching day from today instead. */
@@ -101,6 +102,9 @@ function BookingScreen({ initialFilters }: { initialFilters?: Partial<ClassFilte
   const spanFrom = toKey(weeks[0][0])
   const spanTo = toKey(weeks[weeks.length - 1][6])
   const span = `${spanFrom}_${spanTo}`
+  // A new range, a filter change or a pull-to-refresh reloads the classes (the timeline shows skeleton cards meanwhile).
+  const refreshTick = useRefreshTick()
+  const loadKey = `${span}|${JSON.stringify(filters)}|${refreshTick}`
   useEffect(() => {
     let alive = true
     bookingApi.fetchClasses(spanFrom, spanTo).then((classes) => {
@@ -117,17 +121,17 @@ function BookingScreen({ initialFilters }: { initialFilters?: Partial<ClassFilte
           pendingScroll.current = { type: "day", key: first, expanded: true }
         }
       }
-      setData({ span, classes })
+      setData({ key: loadKey, classes })
     })
     return () => {
       alive = false
     }
-  }, [span, spanFrom, spanTo, todayKey, dayKeys])
+  }, [loadKey, spanFrom, spanTo, todayKey, dayKeys])
   useEffect(() => {
     bookingApi.fetchFilterOptions().then(setOptions)
   }, [])
 
-  const loaded = data.span === span
+  const loaded = data.key === loadKey
   const allClasses = useMemo(() => (loaded ? data.classes : []), [loaded, data.classes])
   const rangeClasses = useMemo(() => allClasses.filter((c) => dayKeys.has(c.date)), [allClasses, dayKeys])
   const byDay = useMemo(() => {
@@ -470,6 +474,7 @@ function BookingScreen({ initialFilters }: { initialFilters?: Partial<ClassFilte
               emptyText={entry?.all && activeFilterCount ? "沒有符合篩選的課程" : "沒有排課"}
               pendingId={pendingId}
               anchorId={anchorId}
+              loading={!loaded}
               onAction={onCardAction}
             />
           )

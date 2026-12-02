@@ -4,19 +4,13 @@ import { useState } from "react"
 import { ArrowUpDown } from "lucide-react"
 
 import { ChipGroup, Popup, VenuePill } from "@/components/member/venue-pill"
-import { SHOP_VENUES, SORTS } from "@/lib/shop-plans"
+import { ALL_VENUE_NAMES, SORTS } from "@/lib/shop-plans"
 import { setShopFilters, setShopSort, useShopFilters, useShopSort } from "@/lib/shop-filters"
 
 /** 購買's 場館 pill (single choice, with 全部場館). */
 export function ShopVenuePicker() {
   const { venue } = useShopFilters()
-  return (
-    <VenuePill
-      venues={SHOP_VENUES.map((v) => v.name)}
-      value={venue}
-      onChange={(next) => setShopFilters({ venue: next })}
-    />
-  )
+  return <VenuePill venues={ALL_VENUE_NAMES} value={venue} onChange={(next) => setShopFilters({ venue: next })} />
 }
 
 /**

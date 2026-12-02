@@ -45,7 +45,10 @@ export type Plan = {
   reward?: number
   /** 私教課: the teachers who teach it (老師介紹's 購買私教課 lists a teacher's plans by this). */
   teacherIds?: string[]
-  /** Venues selling this plan; omitted = every venue. */
+  /**
+   * 可使用場館 of the plan's 主要會籍 (also where it's sold); omitted = 無限制 (every venue). 停用中 ones are dropped
+   * wherever they're shown.
+   */
   venues?: string[]
   /** 銷售期間 (yyyy-mm-dd, inclusive); no end = open-ended. */
   saleStart: string
@@ -56,16 +59,18 @@ export type Plan = {
   tradeId: number
 }
 
-/** 營業據點, sorted by 場館 ID. */
+/** 營業據點, sorted by 場館 ID. `active: false` = 停用中: never listed or offered (南港館 is a mock one). */
 export const SHOP_VENUES = [
-  { id: 1, name: "市府館" },
-  { id: 2, name: "中山旗艦館" },
-  { id: 3, name: "信義館" },
-  { id: 4, name: "大安館" },
-  { id: 5, name: "內湖館" },
+  { id: 1, name: "市府館", active: true },
+  { id: 2, name: "中山旗艦館", active: true },
+  { id: 3, name: "信義館", active: true },
+  { id: 4, name: "大安館", active: true },
+  { id: 5, name: "內湖館", active: true },
+  { id: 6, name: "南港館", active: false },
 ].sort((a, b) => a.id - b.id)
 
-export const ALL_VENUE_NAMES = SHOP_VENUES.map((v) => v.name)
+/** 啟用中 場館, in 場館 ID order. */
+export const ALL_VENUE_NAMES = SHOP_VENUES.filter((v) => v.active).map((v) => v.name)
 
 export const plans: Plan[] = [
   // ——— 會籍卡 ———
@@ -88,7 +93,7 @@ export const plans: Plan[] = [
     title: "月費訂閱制",
     payment: { kind: "subscription", period: "月", first: 1188, each: 888 },
     gifts: ["教練課體驗 1 堂"],
-    venues: ["中山旗艦館", "信義館", "大安館"],
+    venues: ["中山旗艦館", "信義館", "大安館", "南港館"],
     saleStart: "2026-10-15",
     online: true,
     tradeId: 1002,
@@ -112,7 +117,6 @@ export const plans: Plan[] = [
     payment: { kind: "installment", first: 888, each: 888, count: 12 },
     onceTotal: 9990,
     gifts: ["置物櫃月租", "毛巾租借"],
-    venues: ["市府館", "中山旗艦館", "信義館"],
     saleStart: "2026-09-01",
     online: true,
     tradeId: 1004,
@@ -374,10 +378,10 @@ export const priceLabel = (plan: Plan) => (firstPayment(plan) === 0 ? "免費" :
 export function priceHint(plan: Plan) {
   const p = plan.payment
   if (p.kind === "installment") {
-    return `首付${formatPrice(p.first)}，次月起 ${formatPrice(p.each)}，共 ${p.count} 個月`
+    return `首付 ${formatPrice(p.first)}，次月 ${formatPrice(p.each)}，共 ${p.count} 個月`
   }
   if (p.kind === "subscription") {
-    return `首付${formatPrice(p.first)}，次${p.period}起每期 ${formatPrice(p.each)}`
+    return `首付 ${formatPrice(p.first)}，次${p.period} ${formatPrice(p.each)}`
   }
   return null
 }
@@ -399,8 +403,8 @@ export function giftLabel(plan: Plan) {
 /** 列表卡片的資訊標籤: 剩餘 (限制銷售數量), 限購 (每人限購數量), 加贈 (count only; 儲值金 shows its 回饋金). */
 export function planInfoTags(plan: Plan) {
   const tags: { kind: "stock" | "limit" | "gift"; label: string }[] = []
-  if (plan.stock) tags.push({ kind: "stock", label: `剩餘 ${plan.stock.limit - plan.stock.sold} 組` })
   if (plan.perPersonLimit) tags.push({ kind: "limit", label: `限購 ${plan.perPersonLimit} 組` })
+  if (plan.stock) tags.push({ kind: "stock", label: `剩餘 ${plan.stock.limit - plan.stock.sold} 組` })
   if (plan.type === "儲值金") {
     if (plan.reward) tags.push({ kind: "gift", label: `贈送回饋金 ${formatPrice(plan.reward)}` })
   } else if (plan.gifts?.length) {

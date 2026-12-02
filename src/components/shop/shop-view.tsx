@@ -7,6 +7,8 @@ import { X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { PlanListCard } from "@/components/shop/plan-list-card"
 import { useShopFilters, useShopSort } from "@/lib/shop-filters"
+import { MockLoader } from "@/components/member/mock-loader"
+import { PlanListSkeleton } from "@/components/skeletons/skeletons"
 import {
   BUY_TYPES,
   isOnSale,
@@ -18,25 +20,21 @@ import {
   type PlanType,
 } from "@/lib/shop-plans"
 
-const TABS: { type: PlanType | null; label: string; href: string }[] = [
-  { type: null, label: "全部", href: "/shop" },
-  ...PLAN_TYPES.map(({ type, slug }) => ({ type, label: type, href: `/shop?type=${slug}` })),
-]
+// No 全部 tab: /shop opens on the first type.
+const TABS = PLAN_TYPES.map(({ type, slug }) => ({ type, label: type, href: `/shop?type=${slug}` }))
 
 /**
- * 購買列表: 方案類型 tabs (`?type=`), a 購買類型 chip row (not on 全部／儲值金), and plans that are on sale, sold at
+ * 購買列表: 方案類型 tabs (`?type=`), a 購買類型 chip row (not on 儲值金), and plans that are on sale, sold at
  * the picked 場館 and ordered by the picked 排序 (場館 and 排序 both come from the header).
  */
-export function ShopView({ type, teacher }: { type: PlanType | null; teacher: { id: string; name: string } | null }) {
+export function ShopView({ type, teacher }: { type: PlanType; teacher: { id: string; name: string } | null }) {
   const { venue } = useShopFilters()
   const sort = useShopSort()
   const [buyType, setBuyType] = useState<BuyType | null>(null)
 
-  const inTab = plans.filter(
-    (p) => isOnSale(p) && (!type || p.type === type) && (!teacher || p.teacherIds?.includes(teacher.id))
-  )
+  const inTab = plans.filter((p) => isOnSale(p) && p.type === type && (!teacher || p.teacherIds?.includes(teacher.id)))
   // A 購買類型 only shows when the tab has plans of it (before the venue filter, so the row doesn't shift).
-  const buyTypes = type && type !== "儲值金" ? BUY_TYPES.filter((t) => inTab.some((p) => p.buyTypes.includes(t))) : []
+  const buyTypes = type !== "儲值金" ? BUY_TYPES.filter((t) => inTab.some((p) => p.buyTypes.includes(t))) : []
   const list = sortPlans(
     inTab.filter((p) => planInVenue(p, venue) && (!buyType || p.buyTypes.includes(buyType))),
     sort
@@ -110,17 +108,23 @@ export function ShopView({ type, teacher }: { type: PlanType | null; teacher: { 
           </div>
         )}
       </div>
-      {list.length > 0 ? (
-        <ul className={cn("flex flex-col gap-3 px-4 pb-6 md:px-7", buyTypes.length > 0 || teacher ? "pt-0" : "pt-4")}>
-          {list.map((plan) => (
-            <li key={plan.id}>
-              <PlanListCard plan={plan} href={`/shop/${plan.id}`} showType={!type} />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="px-4 py-16 text-center text-sm text-neutral-500">目前暫無方案</p>
-      )}
+      {/* Reloads (skeleton) when the venue, sort or 購買類型 changes; a new tab or teacher remounts the view. */}
+      <MockLoader
+        deps={[venue, sort, buyType]}
+        skeleton={<PlanListSkeleton className={buyTypes.length > 0 || teacher ? "pt-0" : "pt-4"} />}
+      >
+        {list.length > 0 ? (
+          <ul className={cn("flex flex-col gap-3 px-4 pb-6 md:px-7", buyTypes.length > 0 || teacher ? "pt-0" : "pt-4")}>
+            {list.map((plan) => (
+              <li key={plan.id}>
+                <PlanListCard plan={plan} href={`/shop/${plan.id}`} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="px-4 py-16 text-center text-sm text-neutral-500">目前暫無方案</p>
+        )}
+      </MockLoader>
     </div>
   )
 }

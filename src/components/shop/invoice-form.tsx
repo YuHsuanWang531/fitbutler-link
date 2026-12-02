@@ -54,7 +54,7 @@ export type InvoiceDraft = { type: Type | null; fields: Fields }
  * setting to save.
  */
 export function useInvoiceForm(saved: InvoiceSetting, draft?: InvoiceDraft) {
-  const [type, setType] = useState<Type | null>(draft?.type ?? null)
+  const [type, setType] = useState<Type | null>(draft?.type ?? "member") // 預設第一個（會員載具）
   const [fields, setFields] = useState<Fields>(() => draft?.fields ?? toFields(saved))
   // Errors show once a field is left (or on 結帳), not while typing the first time.
   const [touched, setTouched] = useState<Set<FieldKey>>(new Set())

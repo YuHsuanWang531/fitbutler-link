@@ -10,11 +10,14 @@ export function MemberPageHeader({
   title,
   fallbackHref = "/",
   action,
+  back = true,
 }: {
   title: string
   fallbackHref?: string
   /** Right-hand control (e.g. 儲存); kept clear of the centered title. */
   action?: React.ReactNode
+  /** false: no back arrow (e.g. 付款 / 交易結果, where going back would re-enter the checkout). */
+  back?: boolean
 }) {
   const router = useRouter()
 
@@ -37,14 +40,18 @@ export function MemberPageHeader({
     >
       {/* md: 40px row matches the logo header, so the card starts at the same height as on the tabs. */}
       <div className="flex h-15 items-center gap-2 px-4 md:h-10 lg:px-6">
-        <button
-          type="button"
-          onClick={goBack}
-          aria-label="返回"
-          className={action ? "flex w-14 items-center" : "flex size-7 items-center justify-center"}
-        >
-          <ArrowLeft className="size-6" strokeWidth={1.5} />
-        </button>
+        {back ? (
+          <button
+            type="button"
+            onClick={goBack}
+            aria-label="返回"
+            className={action ? "flex w-14 items-center" : "flex size-7 items-center justify-center"}
+          >
+            <ArrowLeft className="size-6" strokeWidth={1.5} />
+          </button>
+        ) : (
+          <span aria-hidden className={action ? "w-14" : "size-7"} />
+        )}
         <p className="flex-1 truncate text-center text-lg leading-[1.2] font-medium">{title}</p>
         {action ? <div className="flex w-14 justify-end">{action}</div> : <span aria-hidden className="size-7" />}
       </div>

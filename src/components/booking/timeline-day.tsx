@@ -2,6 +2,7 @@ import type { GymClass } from "@/lib/booking/types"
 import type { ClassAction, ClassStatus } from "@/lib/booking/classes"
 import { formatDayTitle, toKey } from "@/lib/booking/dates"
 import { ClassCard } from "@/components/booking/class-card"
+import { ClassCardSkeleton } from "@/components/skeletons/skeletons"
 
 type TimelineDayProps = {
   day: Date
@@ -11,11 +12,13 @@ type TimelineDayProps = {
   pendingId: string | null
   /** The card scrolling to this day lands on (today: the next class to start); the first class otherwise. */
   anchorId?: string
+  /** Classes are still loading: skeleton cards instead of the list. */
+  loading?: boolean
   onAction(gymClass: GymClass, action: ClassAction): void
 }
 
 /** One day: a title that sticks under the calendar, then its class cards. */
-export function TimelineDay({ day, classes, emptyText, pendingId, anchorId, onAction }: TimelineDayProps) {
+export function TimelineDay({ day, classes, emptyText, pendingId, anchorId, loading, onAction }: TimelineDayProps) {
   const key = toKey(day)
   return (
     <section data-day={key} aria-labelledby={`day-${key}`}>
@@ -25,10 +28,15 @@ export function TimelineDay({ day, classes, emptyText, pendingId, anchorId, onAc
         className="sticky top-[calc(var(--booking-top)+var(--zone-h,0px))] z-10 flex h-11 items-center justify-between bg-white"
       >
         <span className="text-lg font-medium">{formatDayTitle(day)}</span>
-        {classes.length > 0 && <span className="text-xs text-muted-foreground">{classes.length} 堂</span>}
+        {!loading && classes.length > 0 && <span className="text-xs text-muted-foreground">{classes.length} 堂</span>}
       </h2>
 
-      {classes.length === 0 ? (
+      {loading ? (
+        <div role="status" aria-label="載入中" className="flex flex-col gap-2 pb-4">
+          <ClassCardSkeleton />
+          <ClassCardSkeleton />
+        </div>
+      ) : classes.length === 0 ? (
         <p className="pb-4 text-sm text-muted-foreground">{emptyText}</p>
       ) : (
         <ol className="pb-2">

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ChevronRight, Lock } from "lucide-react"
+import { Check, ChevronRight, Lock } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { DropdownSelect } from "@/components/ui/dropdown-select"
@@ -14,6 +14,7 @@ import { PlanCard } from "@/components/shop/plan-card"
 import type { Plan } from "@/lib/shop-plans"
 import { getTeacher } from "@/lib/member-teachers"
 import { useLoggedIn } from "@/lib/auth"
+import { useShopFilters } from "@/lib/shop-filters"
 import { clearPlanDraft, getPlanDraft, savePlanDraft } from "@/lib/plan-draft"
 import { InvoiceFields, useInvoiceForm } from "@/components/shop/invoice-form"
 import { ClampText } from "@/components/shop/clamp-text"
@@ -25,6 +26,8 @@ import {
   getPaymentOptions,
   isStoredShort,
   paymentTotal,
+  saleVenue,
+  type VenueRule,
   type Activation,
   type PaymentOption,
   type PlanDetail,
@@ -32,11 +35,13 @@ import {
 
 /**
  * 方案內容: A｜一般方案 shows 方案資訊 / 購買內容 / 可使用場館 / 開始使用日; B｜儲值方案 keeps the plan card and 儲值內容.
- * Both: 付款方式 (live 明細 and total), 發票開立方式 (inline radio cards), and 結帳, which checks in order:
+ * Both: 收費方式 (live 明細 and total), 發票開立方式 (inline radio cards), and 下一步, which checks in order:
  * Signed out: only 方案資訊 and 購買內容, the top of the form blurred and faded under a 登入購買 box, and no checkout bar.
- * Signed in, 結帳 checks: 授課老師 (私教課) → 啟用日 → 付款方式 → 發票資料 → (儲值金不足 disables the button), saves the
- * 發票 setting, then goes to the 下一步 page (合約簽署／信用卡資訊) when either is needed, else straight to 付款頁.
+ * Signed in, 下一步 checks: 授課老師 (私教課) → 啟用日 → 收費方式 → 發票資料 → (儲值金不足 disables the button), saves the
+ * 發票 setting, then goes to the 下一步 page (合約簽署／付款方式) when either is needed, else straight to 付款頁.
  */
+const NO_VENUES: string[] = []
+
 export function PlanCheckout({ plan, detail }: { plan: Plan; detail: PlanDetail }) {
   const router = useRouter()
   const loggedIn = useLoggedIn()
@@ -45,15 +50,21 @@ export function PlanCheckout({ plan, detail }: { plan: Plan; detail: PlanDetail 
 
   // Back from signing the 合約, the page picks up where the member left off.
   const [draft] = useState(() => getPlanDraft(plan.id))
-  const [paymentId, setPaymentId] = useState<string | null>(draft?.paymentId ?? null)
+  const [paymentId, setPaymentId] = useState<string | null>(draft?.paymentId ?? options[0]?.id ?? null)
   const [date, setDate] = useState<string | null>(() => draft?.date ?? initialDate(general?.activation))
-  const [venues, setVenues] = useState<string[]>(() => draft?.venues ?? general?.venues.slice(0, 1) ?? [])
+  // 可使用場館: listed as text unless the member picks (then the 銷售場館 is always in).
+  const rule = general?.venues
+  const { venue: shopVenue } = useShopFilters()
+  const sold = rule?.kind === "pick" ? saleVenue(rule.venues, shopVenue) : null
+  const [picked, setPicked] = useState<string[]>(() => draft?.venues ?? (sold ? [sold] : []))
+  const venues = rule?.kind === "pick" ? picked : (rule?.venues ?? NO_VENUES)
   // 授課老師: only 私教課 plans ask for one, from the teachers who teach the plan.
   const teachers = plan.type === "私教課" ? (plan.teacherIds ?? []).flatMap((id) => getTeacher(id) ?? []) : []
   const [teacherId, setTeacherId] = useState(draft?.teacherId ?? "")
   const [profileOpen, setProfileOpen] = useState(false)
-  // 合約 and 信用卡 are on the 下一步 page; kept here so coming back doesn't lose them.
+  // 合約 and 付款方式 are on the 下一步 page; kept here so coming back doesn't lose them.
   const signed = draft?.signed ?? false
+  const via = draft?.via ?? null
   const cardId = draft?.cardId ?? null
   const [alert, setAlert] = useState<string | null>(null)
   const invoice = useInvoiceForm(useInvoiceSetting(), draft?.invoice)
@@ -64,21 +75,21 @@ export function PlanCheckout({ plan, detail }: { plan: Plan; detail: PlanDetail 
       date,
       venues,
       teacherId,
+      via,
       cardId,
       invoice: { type: invoiceType, fields: invoiceFields },
       signed,
     })
-  }, [plan.id, paymentId, date, venues, teacherId, cardId, invoiceType, invoiceFields, signed])
+  }, [plan.id, paymentId, date, venues, teacherId, via, cardId, invoiceType, invoiceFields, signed])
 
   const payment = options.find((o) => o.id === paymentId) ?? null
-  const total = payment ? paymentTotal(payment) : null
   const storedShort = payment ? isStoredShort(payment) : false
 
   const checkout = () => {
     const here = `/shop/${plan.id}`
     if (teachers.length > 0 && !teacherId) return setAlert("請選擇授課老師")
     if (general?.activation.kind === "member" && !date) return setAlert("請選擇開始使用日")
-    if (!payment) return setAlert("請選擇付款方式")
+    if (!payment) return setAlert("請選擇收費方式")
     const invoiceSetting = invoice.validate()
     if (invoiceSetting === "none") return setAlert("請選擇發票開立方式")
     if (!invoiceSetting) return setAlert("請輸入正確的發票資料")
@@ -88,8 +99,9 @@ export function PlanCheckout({ plan, detail }: { plan: Plan; detail: PlanDetail 
     if (date) query.set("date", date)
     if (general) query.set("venues", venues.join(","))
     if (teacherId) query.set("teacher", teacherId)
-    // 下一步 (合約簽署／信用卡資訊) only when the plan needs a contract or the payment goes on a card.
-    if (general?.contract || payment.method === "card") return router.push(`${here}/checkout?${query}`)
+    // 下一步 (合約簽署／付款方式) only when the plan needs a contract or there's something to charge on a card.
+    if (general?.contract || (payment.method === "card" && paymentTotal(payment) > 0))
+      return router.push(`${here}/checkout?${query}`)
     clearPlanDraft(plan.id)
     dropUnsavedCards()
     router.push(`${here}/payment?${query}`)
@@ -100,8 +112,13 @@ export function PlanCheckout({ plan, detail }: { plan: Plan; detail: PlanDetail 
     <div className="flex flex-col gap-6">
       {general && (
         <div className="flex flex-col gap-6">
-          <Field label="可使用場館" id="plan-venues" group>
-            <VenuePicker options={general.venues} value={loggedIn ? venues : []} onChange={setVenues} />
+          <Field
+            label={general.venues.kind === "pick" ? `可使用場館 (限 ${general.venues.max} 間)` : "可使用場館"}
+            id="plan-venues"
+            group
+            required={general.venues.kind === "pick"}
+          >
+            <VenueField rule={general.venues} locked={sold} value={loggedIn ? venues : []} onChange={setPicked} />
           </Field>
 
           {teachers.length > 0 && (
@@ -132,7 +149,7 @@ export function PlanCheckout({ plan, detail }: { plan: Plan; detail: PlanDetail 
         </div>
       )}
 
-      <Field label="付款方式" id="plan-payment" group>
+      <Field label="收費方式" id="plan-payment" group>
         <div role="radiogroup" aria-labelledby="plan-payment-label" className="flex flex-col gap-2">
           {options.map((option) => (
             <PaymentRow
@@ -173,10 +190,13 @@ export function PlanCheckout({ plan, detail }: { plan: Plan; detail: PlanDetail 
                   {general.content.map((item) => (
                     <li
                       key={item.name}
-                      className="flex min-h-11 items-center justify-between gap-3 rounded-[10px] border border-neutral-200 px-4 py-2.5 text-sm"
+                      className="flex flex-col rounded-[10px] border border-neutral-200 px-4 py-3 text-sm leading-6"
                     >
-                      <span className="min-w-0">{item.name}</span>
-                      <span className="shrink-0 text-sm text-neutral-500">{item.usage}</span>
+                      <span className="truncate">{item.name}</span>
+                      {item.categories && item.categories.length > 0 && (
+                        <span>可用於{item.categories.join(" / ")}</span>
+                      )}
+                      <span className="text-neutral-500">{item.usage}</span>
                     </li>
                   ))}
                 </ul>
@@ -218,7 +238,7 @@ export function PlanCheckout({ plan, detail }: { plan: Plan; detail: PlanDetail 
                 <div className="flex flex-col items-center gap-1">
                   <Lock aria-hidden className="mb-1 size-6 text-neutral-500" strokeWidth={1.5} />
                   <p className="text-base leading-6 font-medium">登入會員即可購買</p>
-                  <p className="text-sm leading-5 text-neutral-500">登入後即可選擇場館、付款方式並完成購買</p>
+                  <p className="text-sm leading-5 text-neutral-500">登入後即可選擇場館、收費方式並完成購買</p>
                 </div>
                 <Link
                   href={`/login?next=${encodeURIComponent(`/shop/${plan.id}`)}`}
@@ -232,19 +252,11 @@ export function PlanCheckout({ plan, detail }: { plan: Plan; detail: PlanDetail 
         )}
       </div>
 
-      {/* Checkout bar: pinned to the bottom of the window (phones) or of the card (md+); signed out has none. */}
+      {/* 下一步 bar: pinned to the bottom of the window (phones) or of the card (md+); signed out has none. */}
       {loggedIn && (
         <div className="sticky bottom-0 z-10 md:bottom-[25px] flex items-center gap-4 border-t border-neutral-200 bg-white px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] md:pb-3 lg:px-6">
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span className="text-xs leading-4 text-neutral-500">總計</span>
-            {total !== null ? (
-              <span className="text-xl leading-7 font-semibold">{formatMoney(total)}</span>
-            ) : (
-              <span className="text-sm leading-7 text-neutral-500">請選擇付款方式</span>
-            )}
-          </div>
-          <Button className="h-11 w-48 rounded-[10px] text-sm" disabled={storedShort} onClick={checkout}>
-            結帳
+          <Button className="h-11 w-full rounded-[10px] text-sm" disabled={storedShort} onClick={checkout}>
+            下一步
           </Button>
         </div>
       )}
@@ -357,44 +369,71 @@ function ActivationField({
 
 // ——— 可使用場館 ———
 
-/** Pick any number of venues; the last one can't be unpicked. */
-function VenuePicker({
-  options,
+/**
+ * 可使用場館: the venues as one line of text (無限制: 全部場館：…), or, when the member picks, a checkbox per venue: up to
+ * `max` ticked, the others disabled once it's reached, and the 銷售場館 (`locked`) always ticked.
+ */
+function VenueField({
+  rule,
+  locked,
   value,
   onChange,
 }: {
-  options: string[]
+  rule: VenueRule
+  locked: string | null
   value: string[]
   onChange(value: string[]): void
 }) {
-  const toggle = (v: string) => {
-    if (!value.includes(v)) onChange([...value, v])
-    else if (value.length > 1) onChange(value.filter((x) => x !== v))
+  if (rule.kind !== "pick") {
+    const names = rule.venues.join("、")
+    return <p className="text-sm leading-6">{rule.kind === "all" ? `全部場館：${names}` : names}</p>
   }
+  const full = value.length >= rule.max
   return (
-    <div className="flex flex-wrap gap-2">
-      {options.map((v) => {
-        const selected = value.includes(v)
+    <div className="flex flex-col gap-3">
+      {rule.venues.map((v) => {
+        const checked = value.includes(v)
+        const disabled = v === locked || (!checked && full)
         return (
-          <button
+          <label
             key={v}
-            type="button"
-            aria-pressed={selected}
-            onClick={() => toggle(v)}
             className={cn(
-              "flex h-8 items-center rounded-[10px] border px-3.5 text-sm",
-              selected ? "border-black bg-black text-white" : "border-neutral-200 text-black hover:bg-neutral-100"
+              "flex items-center gap-2 text-sm leading-5",
+              disabled ? "cursor-not-allowed" : "cursor-pointer",
+              !checked && disabled && "text-neutral-400"
             )}
           >
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={disabled}
+              onChange={() => onChange(checked ? value.filter((x) => x !== v) : [...value, v])}
+              className="peer sr-only"
+            />
+            <span
+              aria-hidden
+              className={cn(
+                "flex size-4 shrink-0 items-center justify-center rounded border peer-focus-visible:ring-2 peer-focus-visible:ring-ring/50",
+                checked
+                  ? v === locked
+                    ? "border-neutral-400 bg-neutral-400 text-white"
+                    : "border-black bg-black text-white"
+                  : disabled
+                    ? "border-neutral-200 bg-neutral-100"
+                    : "border-neutral-300"
+              )}
+            >
+              {checked && <Check className="size-3" strokeWidth={3} />}
+            </span>
             {v}
-          </button>
+          </label>
         )
       })}
     </div>
   )
 }
 
-// ——— 付款方式 ———
+// ——— 收費方式 ———
 
 export function PaymentRow({
   option,

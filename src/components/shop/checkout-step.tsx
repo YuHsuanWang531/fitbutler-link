@@ -7,31 +7,35 @@ import { Check } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog"
-import { CreditCardField } from "@/components/shop/credit-card-field"
+import { PaymentMethodField } from "@/components/shop/payment-method-field"
 import { OrderSummary, type OrderQuery } from "@/components/shop/order-summary"
 import { Field } from "@/components/shop/plan-checkout"
-import { dropUnsavedCards } from "@/lib/credit-cards"
+import { dropUnsavedCards, useCreditCards } from "@/lib/credit-cards"
+import { PAY_VIA, type PayVia } from "@/lib/pay-via"
 import { clearPlanDraft, getPlanDraft, savePlanDraft } from "@/lib/plan-draft"
 import { formatMoney, getPaymentOptions, paymentTotal, type PlanDetail } from "@/lib/shop-plan-detail"
 import type { Plan } from "@/lib/shop-plans"
 
 /**
- * 下一步 after the plan page's 結帳: the order so far, then 合約簽署 (plans that need a contract) and 信用卡資訊
- * (一次付清／定期定額). 確認付款 checks both and goes to 付款頁. Signing goes through 合約文件資料補件 → 合約 and
+ * 下一步 after the plan page's 結帳: the order so far, then 合約簽署 (plans that need a contract) and 付款方式
+ * (Apple Pay／LINE Pay／信用卡, for 一次付清／定期定額). 確認付款 checks both and goes to 付款頁. Signing goes through 合約文件資料補件 → 合約 and
  * comes back here; the plan draft keeps what's signed and picked.
  */
 export function CheckoutStep({ plan, detail, query }: { plan: Plan; detail: PlanDetail; query: OrderQuery }) {
   const router = useRouter()
   const payment = getPaymentOptions(plan, detail).find((o) => o.id === query.pay) ?? null
   const needsContract = detail.kind === "general" && detail.contract
-  const needsCard = payment?.method === "card"
+  // Free plans (nothing to charge) skip 付款方式.
+  const needsCard = payment?.method === "card" && paymentTotal(payment) > 0
+  const cards = useCreditCards()
 
   const [draft] = useState(() => getPlanDraft(plan.id))
   const signed = draft?.signed ?? false
+  const [via, setVia] = useState<PayVia | null>(draft?.via ?? PAY_VIA[0])
   const [cardId, setCardId] = useState<string | null>(draft?.cardId ?? null)
   const [alert, setAlert] = useState<string | null>(null)
 
-  // Keep the picked card (and, after a reload, start a draft so signing the 合約 has somewhere to land).
+  // Keep the picked 付款方式 (and, after a reload, start a draft so signing the 合約 has somewhere to land).
   useEffect(() => {
     const current = getPlanDraft(plan.id)
     savePlanDraft(plan.id, {
@@ -41,15 +45,23 @@ export function CheckoutStep({ plan, detail, query }: { plan: Plan; detail: Plan
       teacherId: query.teacher ?? "",
       signed: false,
       ...current,
+      via,
       cardId,
     })
-  }, [plan.id, query, cardId])
+  }, [plan.id, query, via, cardId])
 
   const confirm = () => {
     if (needsContract && !signed) return setAlert("請先簽署合約")
-    if (needsCard && !cardId) return setAlert("請選擇信用卡")
+    if (needsCard && !via) return setAlert("請選擇付款方式")
+    if (needsCard && via === "card" && !cardId) return setAlert("請選擇信用卡")
     const next = new URLSearchParams(Object.entries(query).filter((e): e is [string, string] => !!e[1]))
-    if (needsCard && cardId) next.set("card", cardId)
+    if (needsCard && via) next.set("via", via)
+    if (needsCard && via === "card" && cardId) {
+      next.set("card", cardId)
+      // The card may be dropped below (unsaved), so 交易結果 gets its last 4 digits from the URL.
+      const last4 = cards.find((c) => c.id === cardId)?.last4
+      if (last4) next.set("card4", last4)
+    }
     clearPlanDraft(plan.id)
     dropUnsavedCards()
     router.push(`/shop/${plan.id}/payment?${next}`)
@@ -103,8 +115,8 @@ export function CheckoutStep({ plan, detail, query }: { plan: Plan; detail: Plan
         )}
 
         {needsCard && (
-          <Field label="信用卡資訊" id="plan-card" group>
-            <CreditCardField value={cardId} onChange={setCardId} />
+          <Field label="付款方式" id="plan-pay-via" group>
+            <PaymentMethodField via={via} onViaChange={setVia} cardId={cardId} onCardChange={setCardId} />
           </Field>
         )}
       </div>

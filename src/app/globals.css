@@ -141,3 +141,18 @@
     cursor: pointer;
   }
 }
+/* Our own pull-to-refresh replaces the browser's (and its overscroll glow / bounce chaining). */
+html {
+  overscroll-behavior-y: contain;
+}
+
+/* Skeleton sheen: sweeps across each block, then pauses briefly before the next pass. */
+@keyframes skeleton-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  70%,
+  100% {
+    transform: translateX(100%);
+  }
+}
