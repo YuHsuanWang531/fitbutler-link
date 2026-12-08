@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import Link from "next/link"
 import { X } from "lucide-react"
 
@@ -9,34 +8,22 @@ import { PlanListCard } from "@/components/shop/plan-list-card"
 import { useShopFilters, useShopSort } from "@/lib/shop-filters"
 import { MockLoader } from "@/components/member/mock-loader"
 import { PlanListSkeleton } from "@/components/skeletons/skeletons"
-import {
-  BUY_TYPES,
-  isOnSale,
-  PLAN_TYPES,
-  planInVenue,
-  plans,
-  sortPlans,
-  type BuyType,
-  type PlanType,
-} from "@/lib/shop-plans"
+import { isOnSale, PLAN_TYPES, planInVenue, plans, sortPlans, type PlanType } from "@/lib/shop-plans"
 
 // No 全部 tab: /shop opens on the first type.
 const TABS = PLAN_TYPES.map(({ type, slug }) => ({ type, label: type, href: `/shop?type=${slug}` }))
 
 /**
- * 購買列表: 方案類型 tabs (`?type=`), a 購買類型 chip row (not on 儲值金), and plans that are on sale, sold at
+ * 購買列表: 方案類型 tabs (`?type=`) and plans that are on sale, sold at
  * the picked 場館 and ordered by the picked 排序 (場館 and 排序 both come from the header).
  */
 export function ShopView({ type, teacher }: { type: PlanType; teacher: { id: string; name: string } | null }) {
   const { venue } = useShopFilters()
   const sort = useShopSort()
-  const [buyType, setBuyType] = useState<BuyType | null>(null)
 
   const inTab = plans.filter((p) => isOnSale(p) && p.type === type && (!teacher || p.teacherIds?.includes(teacher.id)))
-  // A 購買類型 only shows when the tab has plans of it (before the venue filter, so the row doesn't shift).
-  const buyTypes = type !== "儲值金" ? BUY_TYPES.filter((t) => inTab.some((p) => p.buyTypes.includes(t))) : []
   const list = sortPlans(
-    inTab.filter((p) => planInVenue(p, venue) && (!buyType || p.buyTypes.includes(buyType))),
+    inTab.filter((p) => planInVenue(p, venue)),
     sort
   )
 
@@ -67,34 +54,8 @@ export function ShopView({ type, teacher }: { type: PlanType; teacher: { id: str
             )
           })}
         </nav>
-        {buyTypes.length > 0 && (
-          <div
-            role="radiogroup"
-            aria-label="購買類型"
-            className="flex gap-2 overflow-x-auto px-4 py-3 [scrollbar-width:none] md:px-7"
-          >
-            {[null, ...buyTypes].map((t) => {
-              const selected = t === buyType
-              return (
-                <button
-                  key={t ?? "all"}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => setBuyType(t)}
-                  className={cn(
-                    "h-8 shrink-0 rounded-[10px] border px-3.5 text-sm",
-                    selected ? "border-black bg-black text-white" : "border-neutral-200 text-black hover:bg-neutral-100"
-                  )}
-                >
-                  {t ?? "全部"}
-                </button>
-              )
-            })}
-          </div>
-        )}
         {teacher && (
-          <div className={cn("flex px-4 pb-3 md:px-7", buyTypes.length === 0 && "pt-3")}>
+          <div className="flex px-4 py-3 md:px-7">
             <Link
               href={TABS.find((t) => t.type === type)?.href ?? "/shop"}
               replace
@@ -108,13 +69,10 @@ export function ShopView({ type, teacher }: { type: PlanType; teacher: { id: str
           </div>
         )}
       </div>
-      {/* Reloads (skeleton) when the venue, sort or 購買類型 changes; a new tab or teacher remounts the view. */}
-      <MockLoader
-        deps={[venue, sort, buyType]}
-        skeleton={<PlanListSkeleton className={buyTypes.length > 0 || teacher ? "pt-0" : "pt-4"} />}
-      >
+      {/* Reloads (skeleton) when the venue or sort changes; a new tab or teacher remounts the view. */}
+      <MockLoader deps={[venue, sort]} skeleton={<PlanListSkeleton className={teacher ? "pt-0" : "pt-4"} />}>
         {list.length > 0 ? (
-          <ul className={cn("flex flex-col gap-3 px-4 pb-6 md:px-7", buyTypes.length > 0 || teacher ? "pt-0" : "pt-4")}>
+          <ul className={cn("flex flex-col gap-3 px-4 pb-6 md:px-7", teacher ? "pt-0" : "pt-4")}>
             {list.map((plan) => (
               <li key={plan.id}>
                 <PlanListCard plan={plan} href={`/shop/${plan.id}`} />

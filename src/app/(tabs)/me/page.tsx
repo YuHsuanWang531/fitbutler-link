@@ -1,8 +1,15 @@
+import type { Metadata } from "next"
+import { Suspense } from "react"
+
+import { MePage } from "@/components/me/me-page"
+import { MeSkeleton } from "@/components/skeletons/skeletons"
+
+export const metadata: Metadata = { title: "我的" }
+
 export default function MemberMePage() {
   return (
-    <div className="flex min-h-[60dvh] flex-col items-center justify-center gap-1 px-4 text-center">
-      <h1 className="text-xl font-medium leading-7">我的</h1>
-      <p className="text-sm text-muted-foreground">此頁面尚在規劃中</p>
-    </div>
+    <Suspense fallback={<MeSkeleton />}>
+      <MePage />
+    </Suspense>
   )
 }

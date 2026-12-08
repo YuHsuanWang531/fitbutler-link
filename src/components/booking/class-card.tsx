@@ -111,7 +111,7 @@ export function ClassCard({ gymClass, status, pending, onAction }: ClassCardProp
 }
 
 /** Avatar + name open the teacher's page (not built yet); the name underlines on hover. */
-function TeacherLink({ teacher }: { teacher: Teacher }) {
+export function TeacherLink({ teacher }: { teacher: Teacher }) {
   return (
     <Link href={`/teachers/${teacher.id}`} className="group flex min-w-0 items-center gap-1.5">
       {teacher.avatar ? (

@@ -232,3 +232,38 @@ export function ClassCardSkeleton() {
     </div>
   )
 }
+
+/** 我的: 個人資料, 重要提醒, 即將到來的預約 and the 權益 row. */
+export function MeSkeleton() {
+  return (
+    <div className="flex flex-col gap-6 px-4 pt-4 pb-10 lg:px-6">
+      <Skeleton className="h-[50px] w-full" />
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-[70px] w-full" />
+        <Skeleton className="h-[70px] w-full" />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-7 w-24" />
+        <Skeleton className="h-5 w-28" />
+        <Skeleton className="h-[156px] w-full" />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-7 w-32" />
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex flex-col gap-2">
+            <Skeleton className="h-5 w-28" />
+            <Skeleton className="h-[104px] w-full" />
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-col gap-4">
+        <Skeleton className="h-7 w-24" />
+        <div className="flex gap-2 overflow-hidden">
+          {[0, 1].map((i) => (
+            <Skeleton key={i} className="h-[180px] w-80 shrink-0" />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}

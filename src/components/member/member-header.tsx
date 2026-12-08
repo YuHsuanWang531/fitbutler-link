@@ -1,9 +1,11 @@
 "use client"
 
+import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { BellRing, SlidersHorizontal } from "lucide-react"
+import { BellRing, Settings, SlidersHorizontal } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { useLoggedIn } from "@/lib/auth"
 import { BrandLogoButton } from "@/components/member/brand-logo-button"
 import { VenueRules } from "@/components/booking/venue-rules"
 import { ShopSort, ShopVenuePicker } from "@/components/shop/shop-filter"
@@ -16,16 +18,18 @@ import {
 } from "@/lib/booking/filter-bridge"
 
 /**
- * Tabs header. Mobile: brand logo + 通知, except on 預約 / 購買 where it's the page title + actions
- * (預約: 場館 pill by the title, then 篩選 + 場館使用規範; 購買: 場館 pill by the title, then 排序).
+ * Tabs header. Mobile: brand logo + 通知, except on 預約 / 購買 / 我的 where it's the page title + actions
+ * (預約: 場館 pill by the title, then 篩選 + 場館使用規範; 購買: 場館 pill by the title, then 排序; 我的: 設定).
  * md+: the brand logo centered above the content card, except on those two where the title row stays (aligned to the card).
  */
 export function MemberHeader({ className }: { className?: string }) {
   const pathname = usePathname()
   const isBooking = pathname === "/booking"
   const isShop = pathname === "/shop"
-  const hasTitleRow = isBooking || isShop
+  const isMe = pathname === "/me"
+  const hasTitleRow = isBooking || isShop || isMe
   const filterCount = useActiveFilterCount()
+  const loggedIn = useLoggedIn()
   return (
     <header
       // md+: the logo row makes this header 80px tall (72px with the 預約／購買 title row); the card outline pins under it.
@@ -46,11 +50,18 @@ export function MemberHeader({ className }: { className?: string }) {
           <div className="flex w-full items-center justify-between md:mx-auto md:w-[500px] md:px-7 lg:mr-auto lg:ml-[max(174px,calc((100%-740px)/2))] lg:w-[740px]">
             <div className="flex min-w-0 items-center gap-2">
               {/* Nudged 1px down so the CJK glyphs centre on the 場館 pill (they sit high in their 32px line). */}
-              <h1 className="shrink-0 translate-y-px text-2xl leading-8 font-medium">{isShop ? "購買" : "預約"}</h1>
+              <h1 className="shrink-0 translate-y-px text-2xl leading-8 font-medium">{isShop ? "購買" : isMe ? "我的" : "預約"}</h1>
               {isShop ? <ShopVenuePicker /> : isBooking && <BookingVenuePicker />}
             </div>
             <div className="flex items-center gap-5 text-neutral-950 md:gap-6">
-              {isShop ? (
+              {isMe ? (
+                // 我的設定 is for members only.
+                loggedIn && (
+                  <Link href="/me/settings" aria-label="我的設定">
+                    <Settings className="size-6 md:size-7" strokeWidth={1.5} />
+                  </Link>
+                )
+              ) : isShop ? (
                 <ShopSort />
               ) : (
                 <>
