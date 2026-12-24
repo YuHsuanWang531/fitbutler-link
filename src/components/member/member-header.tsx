@@ -7,6 +7,7 @@ import { BellRing, Settings, SlidersHorizontal } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useLoggedIn } from "@/lib/auth"
 import { BrandLogoButton } from "@/components/member/brand-logo-button"
+import { NotificationBadge, useNotificationLabel } from "@/components/member/notification-badge"
 import { VenueRules } from "@/components/booking/venue-rules"
 import { ShopSort, ShopVenuePicker } from "@/components/shop/shop-filter"
 import { VenuePill } from "@/components/member/venue-pill"
@@ -50,7 +51,9 @@ export function MemberHeader({ className }: { className?: string }) {
           <div className="flex w-full items-center justify-between md:mx-auto md:w-[500px] md:px-7 lg:mr-auto lg:ml-[max(174px,calc((100%-740px)/2))] lg:w-[740px]">
             <div className="flex min-w-0 items-center gap-2">
               {/* Nudged 1px down so the CJK glyphs centre on the 場館 pill (they sit high in their 32px line). */}
-              <h1 className="shrink-0 translate-y-px text-2xl leading-8 font-medium">{isShop ? "購買" : isMe ? "我的" : "預約"}</h1>
+              <h1 className="shrink-0 translate-y-px text-2xl leading-8 font-medium">
+                {isShop ? "購買" : isMe ? "我的" : "預約"}
+              </h1>
               {isShop ? <ShopVenuePicker /> : isBooking && <BookingVenuePicker />}
             </div>
             <div className="flex items-center gap-5 text-neutral-950 md:gap-6">
@@ -86,13 +89,22 @@ export function MemberHeader({ className }: { className?: string }) {
         ) : (
           <>
             <BrandLogoButton />
-            <button type="button" aria-label="通知" className="text-neutral-950 md:hidden">
-              <BellRing className="size-6" strokeWidth={1.5} />
-            </button>
+            <NotificationBell />
           </>
         )}
       </div>
     </header>
+  )
+}
+
+/** 首頁's bell (mobile): opens 通知, with the 未讀數 badge. */
+function NotificationBell() {
+  const label = useNotificationLabel()
+  return (
+    <Link href="/notifications" aria-label={label} className="relative text-neutral-950 md:hidden">
+      <BellRing className="size-6" strokeWidth={1.5} />
+      <NotificationBadge />
+    </Link>
   )
 }
 

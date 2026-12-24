@@ -235,35 +235,29 @@ export function ClassCardSkeleton() {
 
 /** 我的: 個人資料, 重要提醒, 即將到來的預約 and the 權益 row. */
 export function MeSkeleton() {
+  // 候補遞補確認, 即將到來的預約 and 我的權益: a title, a row of 340px cards, the dots.
+  const row = (h: string) => (
+    <div className="flex flex-col gap-4">
+      <Skeleton className="h-7 w-32" />
+      <div className="-mx-4 flex gap-2 overflow-hidden px-4 lg:-mx-6 lg:px-6">
+        {[0, 1].map((i) => (
+          <Skeleton key={i} className={`${h} w-[340px] max-w-[calc(100vw-48px)] shrink-0`} />
+        ))}
+      </div>
+      <Skeleton className="mx-auto h-1.5 w-10" />
+    </div>
+  )
   return (
     <div className="flex flex-col gap-6 px-4 pt-4 pb-10 lg:px-6">
       <Skeleton className="h-[50px] w-full" />
+      <Skeleton className="h-11 w-full" />
       <div className="flex flex-col gap-2">
         <Skeleton className="h-[70px] w-full" />
-        <Skeleton className="h-[70px] w-full" />
+        <Skeleton className="h-[90px] w-full" />
       </div>
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-7 w-24" />
-        <Skeleton className="h-5 w-28" />
-        <Skeleton className="h-[156px] w-full" />
-      </div>
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-7 w-32" />
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="flex flex-col gap-2">
-            <Skeleton className="h-5 w-28" />
-            <Skeleton className="h-[104px] w-full" />
-          </div>
-        ))}
-      </div>
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-7 w-24" />
-        <div className="flex gap-2 overflow-hidden">
-          {[0, 1].map((i) => (
-            <Skeleton key={i} className="h-[180px] w-80 shrink-0" />
-          ))}
-        </div>
-      </div>
+      {row("h-[226px]")}
+      {row("h-[142px]")}
+      {row("h-[122px]")}
     </div>
   )
 }

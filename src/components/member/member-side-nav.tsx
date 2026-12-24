@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { BellRing, ScanLine } from "lucide-react"
@@ -8,6 +7,7 @@ import { BellRing, ScanLine } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { MemberNavIcon } from "@/components/member/member-nav-icon"
 import { isNavItemActive, memberNavItems } from "@/components/member/member-nav-items"
+import { NotificationBadge, useNotificationLabel } from "@/components/member/notification-badge"
 
 const activeClassName = "bg-(--brand-tint) text-(--brand-on-tint)"
 const itemClassName = "flex h-12 items-center gap-2 rounded-[10px] px-3 text-base leading-6 text-black"
@@ -23,26 +23,30 @@ function BellRingFilled({ className }: { className?: string }) {
 
 export function MemberSideNav() {
   const pathname = usePathname()
-  // 通知 has no page yet: clicking it makes it the active item (only one item is active, as in Figma) until it's
-  // clicked again or the page changes.
-  const [notifyAt, setNotifyAt] = useState<string | null>(null)
-  const notify = notifyAt === pathname
-  const pick = () => setNotifyAt(notify ? null : pathname)
+  const notify = pathname === "/notifications"
+  const notifyLabel = useNotificationLabel()
   const scanActive = !notify && pathname === "/entry"
 
   return (
     // On desktop, sits 24px left of the centered 740px content card (150px nav + 24px gap), clamped to the viewport edge.
     <nav className="fixed inset-y-0 left-0 z-30 hidden lg:left-[max(0px,calc((100%-740px)/2-174px))] w-[134px] flex-col justify-center gap-1 px-3 py-6 md:flex lg:w-[150px] lg:px-4">
-      {/* Active (picked): brand tint like the page links, and the bell swaps to Figma's filled one. */}
-      <button
-        type="button"
-        aria-pressed={notify}
-        onClick={pick}
+      {/* Active on 通知: brand tint like the page links, and the bell swaps to Figma's filled one. */}
+      <Link
+        href="/notifications"
+        aria-label={notifyLabel}
+        aria-current={notify ? "page" : undefined}
         className={cn(itemClassName, notify ? activeClassName : "hover:bg-neutral-100")}
       >
-        {notify ? <BellRingFilled className="size-5" /> : <BellRing size={20} strokeWidth={1.5} absoluteStrokeWidth />}
+        <span className="relative">
+          {notify ? (
+            <BellRingFilled className="size-5" />
+          ) : (
+            <BellRing size={20} strokeWidth={1.5} absoluteStrokeWidth />
+          )}
+          <NotificationBadge />
+        </span>
         通知
-      </button>
+      </Link>
       {/* Replaces the floating 進出場條碼 button used on mobile: opens the 進出場條碼 page. Figma has no filled
           scan-line, so only the tint changes. */}
       <Link

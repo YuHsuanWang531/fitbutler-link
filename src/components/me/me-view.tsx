@@ -2,27 +2,25 @@
 
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import {
-  CalendarX2,
-  ChevronRight,
-  Ticket,
-  UserRound,
-  type LucideIcon,
-} from "lucide-react"
+import { useEffect, useState } from "react"
+import { CalendarX2, ChevronRight, MapPin, Ticket, UserRound, type LucideIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { TeacherLink } from "@/components/booking/class-card"
+import { CarouselDots } from "@/components/member/carousel-dots"
+import { useSnapCarousel } from "@/hooks/use-snap-carousel"
 import { formatDayTitle, fromKey } from "@/lib/booking/dates"
 import { setLoggedIn, useLoggedIn } from "@/lib/auth"
+import { MOCK_MEMBER } from "@/lib/mock-member"
 import { requestRefresh } from "@/lib/refresh"
 import {
   MOCK_BENEFITS,
-  MOCK_PROFILE,
   decideWaitlist,
   displayName,
   mockReminders,
   mockUpcoming,
-  useWaitlistDecision,
+  useProfile,
+  useWaitlistDecisions,
   type MeBenefit,
   type MeBooking,
   type MeReminder,
@@ -61,18 +59,18 @@ function IconChip({
 }
 
 /**
- * 我的. Both states: 個人資料 (signed out: 點此登入 → 登入頁) and 其它. Signed in, in between: 重要提醒, 即將到來的預約
- * (with 我的行程表 on its right) and 我的權益 (with 我的訂單); 登出 at the bottom. 我的設定 is in the header.
- * Black and white only; the variety comes from the layout and the icon chips.
+ * 我的 (Figma 2438:76082). Both states: 個人資料 (signed out: 登入／註冊 → 登入頁) and 其他. Signed in, in between: the
+ * account alerts, 候補遞補確認, 即將到來的預約 and 我的權益 (each a sideways row of cards with dots); 登出 at the
+ * bottom. 我的設定 is in the header.
  */
 export function MeView({ onToast }: { onToast(message: string): void }) {
   const loggedIn = useLoggedIn()
-  const decision = useWaitlistDecision()
+  const decision = useWaitlistDecisions()
   // Mock: ?empty=1 shows the signed-in page with no reminders, no upcoming bookings and no 權益.
   const empty = useSearchParams().get("empty") === "1"
   const reminders = empty ? [] : mockReminders(decision)
   const alerts = reminders.filter((r): r is MeAlert => r.kind !== "waitlist-offer")
-  const offers = reminders.flatMap((r) => (r.kind === "waitlist-offer" ? [r.booking] : []))
+  const offers = reminders.flatMap((r) => (r.kind === "waitlist-offer" ? [r] : []))
   const upcoming = empty ? [] : mockUpcoming(decision)
 
   return (
@@ -80,6 +78,7 @@ export function MeView({ onToast }: { onToast(message: string): void }) {
       <ProfileRow loggedIn={loggedIn} />
       {loggedIn && (
         <>
+          <HomeVenue />
           {alerts.length > 0 && <Alerts items={alerts} />}
           {offers.length > 0 && <Reminders items={offers} onToast={onToast} />}
           {upcoming.length > 0 && <Upcoming items={upcoming} />}
@@ -113,17 +112,27 @@ function Avatar({ src }: { src: string | null }) {
 }
 
 /** 個人資料: no box — 50px avatar, name (20px) over 編輯個人檔案 ›. Signed out it opens the 登入頁. */
+/** 常去場館: the member's home venue, shown only (it's also the 購買 list's default venue). */
+function HomeVenue() {
+  return (
+    <div className="flex h-11 items-center gap-2 rounded-[10px] border border-neutral-200 px-4 text-sm">
+      <MapPin aria-hidden className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
+      <span className="shrink-0 text-muted-foreground">常去場館</span>
+      <span className="min-w-0 flex-1 truncate text-right">{MOCK_MEMBER.homeVenue}</span>
+    </div>
+  )
+}
+
 function ProfileRow({ loggedIn }: { loggedIn: boolean }) {
+  const profile = useProfile()
   return (
     <Link
       href={loggedIn ? "/me/profile" : `/login?next=${encodeURIComponent("/me")}`}
       className="group flex items-center gap-4"
     >
-      <Avatar src={loggedIn ? MOCK_PROFILE.avatar : null} />
+      <Avatar src={loggedIn ? profile.avatar : null} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <h1 className="truncate text-xl leading-7 font-medium">
-          {loggedIn ? displayName(MOCK_PROFILE) : "登入／註冊"}
-        </h1>
+        <h1 className="truncate text-xl leading-7 font-medium">{loggedIn ? displayName(profile) : "登入／註冊"}</h1>
         <p className="flex items-center text-sm leading-5 text-muted-foreground group-hover:text-neutral-800">
           {loggedIn ? "編輯個人檔案" : "登入後即可預約課程與查看權益"}
           <ChevronRight className="size-4 shrink-0" strokeWidth={1.5} />
@@ -174,7 +183,7 @@ function AlertBanner({
       </span>
       <div className="flex min-w-0 flex-1 flex-col">
         <p className="truncate text-base leading-6 font-medium">{title}</p>
-        <p className="truncate text-sm leading-5 text-muted-foreground">{children}</p>
+        <p className="text-sm leading-5 text-muted-foreground">{children}</p>
       </div>
       {cta && (
         <span className="flex shrink-0 items-center text-sm leading-5">
@@ -198,119 +207,169 @@ function AlertBanner({
   )
 }
 
-const ALERT_ORDER: MeAlert["kind"][] = ["booking-suspended", "payment-failed"]
-
-/** The account alerts, untitled at the top: 線上預約暫停 first, then 扣款未成功. */
+/** The account alerts, untitled at the top: 扣款未成功 first, then 線上預約暫停. */
 function Alerts({ items }: { items: MeAlert[] }) {
   return (
     <ul aria-label="帳戶提醒" className="flex flex-col gap-2">
-      {[...items]
-        .sort((a, b) => ALERT_ORDER.indexOf(a.kind) - ALERT_ORDER.indexOf(b.kind))
-        .map((item) =>
-          item.kind === "booking-suspended" ? (
-            <AlertBanner
-              key={item.kind}
-              icon={<CalendarX2 className="size-[18px]" strokeWidth={1.5} />}
-              title="線上預約暫停中"
-            >
-              逾時取消或未出席已達上限，{item.until} 恢復
-            </AlertBanner>
-          ) : (
-            <AlertBanner
-              key={item.kind}
-              // eslint-disable-next-line @next/next/no-img-element -- a fixed 18px icon (credit card with an ✕)
-              icon={<img src="/images/me/payment-failed.svg" alt="" width={18} height={18} className="size-[18px]" />}
-              title="扣款未成功"
-              href="/me/orders"
-              cta="立即繳費"
-            >
-              {item.dueDate} 的 ${item.amount.toLocaleString("en-US")} 未能扣款
-            </AlertBanner>
-          )
-        )}
+      {items.map((item) =>
+        item.kind === "booking-suspended" ? (
+          <AlertBanner
+            key={item.kind}
+            icon={<CalendarX2 className="size-[18px]" strokeWidth={1.5} />}
+            title="線上預約暫停中"
+          >
+            逾時取消或未出席次數已達上限，將於 {item.until} 恢復使用權
+          </AlertBanner>
+        ) : (
+          <AlertBanner
+            key={item.kind}
+            // eslint-disable-next-line @next/next/no-img-element -- a fixed 18px icon (credit card with an ✕)
+            icon={<img src="/images/me/payment-failed.svg" alt="" width={18} height={18} className="size-[18px]" />}
+            title="扣款未成功"
+            href="/me/orders"
+          >
+            {item.dueDate} 的 ${item.amount.toLocaleString("en-US")} 未能扣款
+          </AlertBanner>
+        )
+      )}
     </ul>
   )
 }
 
-/**
- * The day (as the 預約 page titles it) over a card laid out like the 預約 class card: time | divider | info, with
- * `actions` optional (放棄／確定遞補) under the info.
- */
-function BookingCard({ b, actions }: { b: MeBooking; actions?: React.ReactNode }) {
+/** A titled row of 340px cards that scrolls sideways (bleeding to the screen edges), with dots under it. */
+function CarouselSection({
+  id,
+  title,
+  dotsLabel,
+  children,
+}: {
+  id: string
+  title: string
+  dotsLabel: string
+  children: React.ReactNode[]
+}) {
+  const { ref, index, scrollTo } = useSnapCarousel<HTMLUListElement>()
   return (
-    <li className="flex flex-col">
-      <p className="flex h-11 items-center text-lg leading-7 font-medium">{formatDayTitle(fromKey(b.date))}</p>
-      <div className="flex items-start gap-4 rounded-[10px] border border-neutral-200 bg-white px-4 py-3">
-        <div className="flex shrink-0 flex-col items-center">
-          <span className="text-lg leading-7 font-medium">{b.start}</span>
-          <span aria-label="至" className="h-3 w-px bg-muted-foreground" />
-          <span className="text-sm leading-5 text-muted-foreground">{b.end}</span>
-        </div>
-        <span aria-hidden className="w-px shrink-0 self-stretch bg-neutral-200" />
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-4">
-          <div className="flex flex-col items-start gap-0.5 self-stretch">
-            <p className="flex h-6 items-center truncate text-sm leading-5 text-muted-foreground">
-              {b.venue}｜{b.room}
-            </p>
-            <div className="flex max-w-full min-w-0 flex-col gap-1 self-stretch">
-              <p className="truncate text-lg leading-7 font-medium">{b.course}</p>
-              <div className="flex min-w-0 items-center gap-1.5 text-sm leading-5">
-                {b.teachers.map((t) => (
-                  <TeacherLink key={t.id} teacher={t} />
-                ))}
-              </div>
-            </div>
-          </div>
-          {actions && <div className="flex gap-2 self-stretch">{actions}</div>}
-        </div>
-      </div>
-    </li>
+    <section aria-labelledby={id} className="flex flex-col gap-4">
+      <SectionTitle id={id} title={title} />
+      <ul
+        ref={ref}
+        className="relative -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2 overflow-x-auto px-4 [scrollbar-width:none] lg:-mx-6 lg:scroll-px-6 lg:px-6 [&::-webkit-scrollbar]:hidden"
+      >
+        {children}
+      </ul>
+      {children.length > 1 && (
+        <CarouselDots
+          count={children.length}
+          active={index}
+          onSelect={scrollTo}
+          inactiveClassName="bg-[#bebebe]"
+          label={dotsLabel}
+        />
+      )}
+    </section>
   )
 }
 
-/** 候補遞補: the 遞補 offer, as a booking card with 放棄／確定遞補. */
-function Reminders({ items, onToast }: { items: MeBooking[]; onToast(message: string): void }) {
+const CARD =
+  "flex w-[340px] max-w-[calc(100vw-48px)] shrink-0 snap-start flex-col rounded-[10px] border border-neutral-200 bg-white p-4"
+
+/** 課程名稱 (20px, one line), 日期 時間 and 場館｜教室 with 14px icons, then the teachers. */
+function BookingInfo({ b }: { b: MeBooking }) {
+  return (
+    <>
+      <p className="truncate text-xl leading-7 font-medium">{b.course}</p>
+      <div className="flex flex-col gap-1 text-sm leading-5 text-muted-foreground">
+        <p className="flex items-center gap-1">
+          {/* eslint-disable-next-line @next/next/no-img-element -- the design's 14px calendar icon */}
+          <img src="/images/me/calendar.svg" alt="" width={14} height={14} className="size-3.5 shrink-0" />
+          <span className="truncate">
+            {formatDayTitle(fromKey(b.date))} {b.start}-{b.end}
+          </span>
+        </p>
+        <p className="flex items-center gap-1">
+          <MapPin aria-hidden className="size-3.5 shrink-0" strokeWidth={1.5} />
+          <span className="truncate">
+            {b.venue}｜{b.room}
+          </span>
+        </p>
+      </div>
+      <div className="flex min-w-0 items-center gap-2 text-sm leading-5">
+        {b.teachers.map((t) => (
+          <TeacherLink key={t.id} teacher={t} />
+        ))}
+      </div>
+    </>
+  )
+}
+
+const pad = (n: number) => String(n).padStart(2, "0")
+
+/** 回覆倒數 mm:ss (hh:mm:ss past an hour), ticking each second; blank until mounted so the server render matches. */
+function Countdown({ deadline }: { deadline: number }) {
+  const [now, setNow] = useState<number | null>(null)
+  useEffect(() => {
+    const tick = () => setNow(Date.now())
+    const first = window.setTimeout(tick, 0)
+    const timer = window.setInterval(tick, 1000)
+    return () => {
+      window.clearTimeout(first)
+      window.clearInterval(timer)
+    }
+  }, [])
+  if (now === null) return null
+  const s = Math.max(0, Math.floor((deadline - now) / 1000))
+  const h = Math.floor(s / 3600)
+  const text =
+    h > 0 ? `${h}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`
+  return (
+    <span className="self-start rounded-full bg-destructive/10 px-1.5 py-0.5 text-sm leading-5 text-destructive tabular-nums">
+      回覆倒數 {text}
+    </span>
+  )
+}
+
+type Offer = { booking: MeBooking; deadline: number }
+
+/** 候補遞補確認: each offer as a card (回覆倒數, the class, 放棄／確定遞補). */
+function Reminders({ items, onToast }: { items: Offer[]; onToast(message: string): void }) {
   // 放棄／確定遞補: confirm with a toast, then reload the page's data.
-  const decide = (choice: "declined" | "accepted") => {
-    decideWaitlist(choice)
+  const decide = (id: string, choice: "declined" | "accepted") => {
+    decideWaitlist(id, choice)
     onToast(choice === "accepted" ? "已成功遞補" : "已放棄候補")
     requestRefresh()
   }
   return (
-    <section aria-labelledby="me-reminders" className="flex flex-col">
-      <SectionTitle id="me-reminders" title="候補遞補" />
-      <ul className="flex flex-col">
-        {items.map((b) => (
-          <BookingCard
-            key={b.id}
-            b={b}
-            actions={
-              <>
-                <button type="button" className={cn(BUTTON, OUTLINE)} onClick={() => decide("declined")}>
-                  放棄
-                </button>
-                <button type="button" className={cn(BUTTON, FILLED)} onClick={() => decide("accepted")}>
-                  確定遞補
-                </button>
-              </>
-            }
-          />
-        ))}
-      </ul>
-    </section>
+    <CarouselSection id="me-reminders" title="候補遞補確認" dotsLabel="切換至候補">
+      {items.map(({ booking: b, deadline }) => (
+        <li key={b.id} className={cn(CARD, "gap-4")}>
+          <div className="flex min-w-0 flex-col gap-2">
+            <Countdown deadline={deadline} />
+            <BookingInfo b={b} />
+          </div>
+          <div className="flex gap-2">
+            <button type="button" className={cn(BUTTON, OUTLINE)} onClick={() => decide(b.id, "declined")}>
+              放棄
+            </button>
+            <button type="button" className={cn(BUTTON, FILLED)} onClick={() => decide(b.id, "accepted")}>
+              確定遞補
+            </button>
+          </div>
+        </li>
+      ))}
+    </CarouselSection>
   )
 }
 
 function Upcoming({ items }: { items: MeBooking[] }) {
   return (
-    <section aria-labelledby="me-upcoming" className="flex flex-col">
-      <SectionTitle id="me-upcoming" title="即將到來的預約" link={{ href: "/me/schedule", label: "行程表" }} />
-      <ul className="flex flex-col">
-        {items.map((b) => (
-          <BookingCard key={b.id} b={b} />
-        ))}
-      </ul>
-    </section>
+    <CarouselSection id="me-upcoming" title="即將到來的預約" dotsLabel="切換至預約">
+      {items.map((b) => (
+        <li key={b.id} className={cn(CARD, "gap-2")}>
+          <BookingInfo b={b} />
+        </li>
+      ))}
+    </CarouselSection>
   )
 }
 
@@ -334,31 +393,10 @@ function Balance({ b }: { b: MeBenefit["balance"] }) {
 }
 
 function Benefits({ items }: { items: MeBenefit[] }) {
-  return (
-    <section aria-labelledby="me-benefits" className="flex flex-col gap-4">
-      <SectionTitle id="me-benefits" title="我的權益" link={{ href: "/me/orders", label: "全部訂單" }} />
-      {items.length > 0 ? (
-        // Cards in a row that scrolls sideways, bleeding to the screen edges.
-        <ul className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 [scrollbar-width:none] lg:-mx-6 lg:scroll-px-6 lg:px-6 [&::-webkit-scrollbar]:hidden">
-          {items.map((m) => (
-            <li
-              key={m.id}
-              className="flex w-80 shrink-0 snap-start flex-col gap-3 rounded-[10px] border border-neutral-200 p-4"
-            >
-              <div className="flex flex-col items-start gap-1">
-                <span className="rounded-[4px] bg-accent/60 px-1.5 py-0.5 text-sm leading-5 text-muted-foreground">
-                  {m.tag}
-                </span>
-                <p className="line-clamp-2 text-lg leading-7 font-medium">{m.name}</p>
-              </div>
-              <div className="mt-auto flex flex-col">
-                <Balance b={m.balance} />
-                <p className="truncate text-sm leading-5 text-muted-foreground">有效期限至 {m.validUntil}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
+  if (items.length === 0)
+    return (
+      <section aria-labelledby="me-benefits" className="flex flex-col gap-4">
+        <SectionTitle id="me-benefits" title="我的權益" />
         <div className="flex items-center gap-4 rounded-[10px] border border-dashed border-neutral-300 p-4">
           <IconChip icon={Ticket} />
           <p className="flex-1 text-sm leading-5 text-neutral-500">目前沒有可使用的權益</p>
@@ -369,12 +407,24 @@ function Benefits({ items }: { items: MeBenefit[] }) {
             購買
           </Link>
         </div>
-      )}
-    </section>
+      </section>
+    )
+  return (
+    <CarouselSection id="me-benefits" title="我的權益" dotsLabel="切換至權益">
+      {items.map((m) => (
+        <li key={m.id} className={cn(CARD, "gap-3")}>
+          <p className="truncate text-xl leading-7 font-medium">{m.name}</p>
+          <div className="flex flex-col">
+            <Balance b={m.balance} />
+            <p className="truncate text-sm leading-5 text-muted-foreground">有效期限至 {m.validUntil}</p>
+          </div>
+        </li>
+      ))}
+    </CarouselSection>
   )
 }
 
-const otherRow = "flex h-9 items-center gap-0.5 px-4 py-2 text-sm leading-5"
+const otherRow = "flex h-11 items-center gap-0.5 px-4 py-2 text-base leading-6"
 
 /** 其他: one bordered list (隱私權政策 and 聯繫客服 open in a new window; 使用版本 shows the number). */
 function Others() {
@@ -392,7 +442,7 @@ function Others() {
         </a>
         <div className={otherRow}>
           <span className="flex-1">使用版本</span>
-          <span className="text-muted-foreground">{APP_VERSION}</span>
+          <span className="text-sm leading-5 text-muted-foreground">{APP_VERSION}</span>
         </div>
       </div>
     </section>

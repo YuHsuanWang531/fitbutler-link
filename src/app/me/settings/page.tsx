@@ -1,10 +1,10 @@
 import type { Metadata } from "next"
 
-import { ComingSoonPage } from "@/components/member/coming-soon-page"
+import { SettingsPage } from "@/components/me/settings-page"
 
-export const metadata: Metadata = { title: "我的設定" }
+export const metadata: Metadata = { title: "設定" }
 
-/** 我的設定 (from 我的; not designed yet). */
+/** 設定, from the settings icon in 我的's header. */
 export default function Page() {
-  return <ComingSoonPage title="我的設定" fallbackHref="/me" />
+  return <SettingsPage />
 }
