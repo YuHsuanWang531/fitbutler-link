@@ -13,8 +13,8 @@ const notoSansTC = Noto_Sans_TC({ variable: "--font-sans", subsets: ["latin"], w
 const geist = Geist({ variable: "--font-geist", subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: "DEN YOGA",
-  description: "DEN YOGA 會員專區",
+  title: "健身管",
+  description: "健身管會員專區",
 }
 
 export const viewport: Viewport = {
