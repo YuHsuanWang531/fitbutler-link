@@ -1,13 +1,13 @@
 // Plain black rounded square, no drawing: writes src/app/icon.png, apple-icon.png and favicon.ico, plus a preview.
 const sharp=require("sharp"),fs=require("fs"),d=__dirname,app=d+"/../../src/app"
-// 320 of 512 = exactly 10px at 16 and 20px at 32, so the edges stay sharp; the margin is transparent.
-const svg=()=>Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect x="96" y="96" width="320" height="320" rx="72"/></svg>`)
+// Fills the whole canvas.
+const svg=rx=>Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="${rx}"/></svg>`)
 const png=(z,rx=112)=>sharp(svg(rx),{density:288}).resize(z,z).png().toBuffer()
 ;(async()=>{
  fs.writeFileSync(d+"/plain-black.svg",svg(112))
  fs.writeFileSync(app+"/icon.png",await png(512))
- // iOS paints transparency black, so this one sits on white (iOS rounds the outer corners itself).
- fs.writeFileSync(app+"/apple-icon.png",await sharp(await png(180,0)).flatten({background:"#fff"}).ensureAlpha().png().toBuffer())
+ // iOS rounds the corners itself, so this one is a full opaque square.
+ fs.writeFileSync(app+"/apple-icon.png",await sharp(await png(180,0)).flatten({background:"#000"}).ensureAlpha().png().toBuffer())
  const sizes=[16,32,48],imgs=await Promise.all(sizes.map(z=>png(z)))
  const head=Buffer.alloc(6+16*sizes.length);head.writeUInt16LE(1,2);head.writeUInt16LE(sizes.length,4)
  let off=head.length
