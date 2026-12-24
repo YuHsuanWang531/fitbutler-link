@@ -1,7 +1,7 @@
 // Plain black rounded square, no drawing: writes src/app/icon.png, apple-icon.png and favicon.ico, plus a preview.
 const sharp=require("sharp"),fs=require("fs"),d=__dirname,app=d+"/../../src/app"
-// Fills the whole canvas.
-const svg=rx=>Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="${rx}"/></svg>`)
+// Browser tab: 448 of 512 = exactly 14px at 16, 28px at 32, with a transparent margin. rx 0 (iOS) fills the canvas.
+const svg=rx=>Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${rx?`<rect x="32" y="32" width="448" height="448" rx="98"/>`:`<rect width="512" height="512"/>`}</svg>`)
 const png=(z,rx=112)=>sharp(svg(rx),{density:288}).resize(z,z).png().toBuffer()
 ;(async()=>{
  fs.writeFileSync(d+"/plain-black.svg",svg(112))
